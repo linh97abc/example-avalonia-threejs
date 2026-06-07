@@ -1,0 +1,195 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FbxViewer.ViewModels"
+        xmlns:wv="using:Avalonia.WebView"
+        xmlns:web="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.WebView"
+        x:Class="FbxViewer.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="FBX Viewer — Three.js"
+        Width="1280" Height="800"
+        MinWidth="800" MinHeight="600"
+        Background="#0d0f14">
+
+  <Window.Styles>
+    <!-- Dark toolbar style -->
+    <Style Selector="Button.toolbar-btn">
+      <Setter Property="Background" Value="#151b22"/>
+      <Setter Property="Foreground" Value="#a0b4c8"/>
+      <Setter Property="BorderBrush" Value="#1e2d3d"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.toolbar-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1e2d3d"/>
+    </Style>
+    <Style Selector="Button.toolbar-btn.accent">
+      <Setter Property="Background" Value="#0d3a2a"/>
+      <Setter Property="Foreground" Value="#3af0b0"/>
+      <Setter Property="BorderBrush" Value="#1a5a40"/>
+    </Style>
+    <Style Selector="Button.toolbar-btn.accent:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1a5a40"/>
+    </Style>
+    <Style Selector="TextBlock.stat-label">
+      <Setter Property="Foreground" Value="#3af0b0"/>
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="LetterSpacing" Value="1.5"/>
+      <Setter Property="FontFamily" Value="Consolas,Courier New,monospace"/>
+      <Setter Property="Opacity" Value="0.8"/>
+    </Style>
+    <Style Selector="TextBlock.stat-value">
+      <Setter Property="Foreground" Value="#e0eaf5"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontFamily" Value="Consolas,Courier New,monospace"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Border.stat-card">
+      <Setter Property="Background" Value="#101620"/>
+      <Setter Property="BorderBrush" Value="#1e2d3d"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12,8"/>
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- ── TOP TOOLBAR ── -->
+    <Border Grid.Row="0"
+            Background="#0a0e14"
+            BorderBrush="#1a2535"
+            BorderThickness="0,0,0,1"
+            Padding="12,8">
+      <DockPanel>
+        <!-- Logo / title -->
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="⬡"
+                     FontSize="20"
+                     Foreground="#3af0b0"
+                     VerticalAlignment="Center"
+                     Opacity="0.9"/>
+          <TextBlock Text="FBX VIEWER"
+                     Foreground="#e0eaf5"
+                     FontSize="13"
+                     FontWeight="Bold"
+                     LetterSpacing="3"
+                     FontFamily="Consolas,Courier New,monospace"
+                     VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- Right-side buttons -->
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="toolbar-btn accent"
+                  Click="OpenFile_Click"
+                  ToolTip.Tip="Open FBX file (Ctrl+O)">
+            📂  OPEN FILE
+          </Button>
+          <Button Classes="toolbar-btn"
+                  Click="FitCamera_Click"
+                  ToolTip.Tip="Fit camera to model (F)">
+            ⊡  FIT
+          </Button>
+          <Button Classes="toolbar-btn"
+                  Click="ToggleGrid_Click"
+                  ToolTip.Tip="Toggle grid (G)">
+            ⊞  GRID
+          </Button>
+          <Button Classes="toolbar-btn"
+                  Click="ToggleWireframe_Click"
+                  ToolTip.Tip="Toggle wireframe (W)">
+            ⬡  WIRE
+          </Button>
+          <Button Classes="toolbar-btn"
+                  Click="ReloadModel_Click"
+                  IsEnabled="{Binding CurrentFilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                  ToolTip.Tip="Reload current model">
+            ↺  RELOAD
+          </Button>
+        </StackPanel>
+
+        <!-- Center: file path display -->
+        <Border Background="#0d1520"
+                BorderBrush="#1a2535"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="10,4"
+                Margin="12,0"
+                VerticalAlignment="Center">
+          <TextBlock Text="{Binding CurrentFilePath}"
+                     Foreground="#607080"
+                     FontSize="11"
+                     FontFamily="Consolas,Courier New,monospace"
+                     VerticalAlignment="Center"
+                     MaxWidth="450"/>
+        </Border>
+      </DockPanel>
+    </Border>
+
+    <!-- ── MAIN CONTENT: WebView ── -->
+    <Grid Grid.Row="1">
+      <!-- WebView (Three.js renderer) -->
+      
+
+      <web:NativeWebView    x:Name="WebViewControl"/>
+
+      <!-- Loading overlay (Avalonia side) -->
+      <Border IsVisible="{Binding IsLoading}"
+              Background="#cc0d0f14"
+              ZIndex="10">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+          <ProgressBar IsIndeterminate="True"
+                       Width="200"
+                       Foreground="#3af0b0"/>
+          <TextBlock Text="Loading model..."
+                     Foreground="#3af0b0"
+                     FontFamily="Consolas,Courier New,monospace"
+                     FontSize="12"
+                     LetterSpacing="3"
+                     HorizontalAlignment="Center"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ── STATUS BAR ── -->
+    <Border Grid.Row="2"
+            Background="#08080e"
+            BorderBrush="#1a2535"
+            BorderThickness="0,1,0,0"
+            Padding="12,6">
+      <DockPanel>
+        <!-- Stats cards -->
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Border Classes="stat-card">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="stat-label" Text="TRIANGLES"/>
+              <TextBlock Classes="stat-value" Text="{Binding Triangles}"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="stat-card">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="stat-label" Text="MESHES"/>
+              <TextBlock Classes="stat-value" Text="{Binding MeshCount}"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="stat-card">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="stat-label" Text="BONES"/>
+              <TextBlock Classes="stat-value" Text="{Binding BoneCount}"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Status text -->
+        <TextBlock Text="{Binding StatusText}"
+                   Foreground="#607080"
+                   FontSize="11"
+                   FontFamily="Consolas,Courier New,monospace"
+                   VerticalAlignment="Center"/>
+      </DockPanel>
+    </Border>
+
+  </Grid>
+</Window>

@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FBX Viewer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0d0f14;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #a0b4c8;
+  }
+  #canvas-container {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+  canvas { display: block; }
+
+  /* HUD overlay */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+  }
+  #corner-tl, #corner-tr, #corner-bl, #corner-br {
+    position: absolute;
+    width: 24px; height: 24px;
+    border-color: #3af0b0;
+    border-style: solid;
+    opacity: 0.6;
+  }
+  #corner-tl { top:14px; left:14px; border-width:2px 0 0 2px; }
+  #corner-tr { top:14px; right:14px; border-width:2px 2px 0 0; }
+  #corner-bl { bottom:14px; left:14px; border-width:0 0 2px 2px; }
+  #corner-br { bottom:14px; right:14px; border-width:0 2px 2px 0; }
+
+  #info-panel {
+    position: absolute;
+    top: 24px; left: 24px;
+    background: rgba(10,14,20,0.75);
+    border: 1px solid rgba(58,240,176,0.2);
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-size: 11px;
+    line-height: 1.8;
+    pointer-events: none;
+    min-width: 180px;
+  }
+  #info-panel .label { color: #3af0b0; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; }
+  #info-panel .value { color: #e0eaf5; }
+
+  #controls-hint {
+    position: absolute;
+    bottom: 24px; right: 24px;
+    background: rgba(10,14,20,0.7);
+    border: 1px solid rgba(58,240,176,0.15);
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-size: 10px;
+    line-height: 1.9;
+    pointer-events: none;
+    text-align: right;
+    color: #607080;
+  }
+  #controls-hint span { color: #3af0b0; }
+
+  #loading-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(13,15,20,0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    transition: opacity 0.5s;
+  }
+  #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .spinner {
+    width: 48px; height: 48px;
+    border: 2px solid rgba(58,240,176,0.15);
+    border-top-color: #3af0b0;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-bottom: 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text {
+    color: #3af0b0;
+    font-size: 12px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  #progress-bar-container {
+    width: 200px;
+    height: 2px;
+    background: rgba(58,240,176,0.15);
+    margin-top: 14px;
+    border-radius: 1px;
+    overflow: hidden;
+  }
+  #progress-bar {
+    height: 100%;
+    background: #3af0b0;
+    width: 0%;
+    transition: width 0.3s;
+    box-shadow: 0 0 8px #3af0b0;
+  }
+
+  #drop-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(13,15,20,0.9);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    border: 2px dashed rgba(58,240,176,0.4);
+    transition: opacity 0.3s;
+  }
+  #drop-overlay.hidden { opacity: 0; pointer-events: none; }
+  #drop-overlay.drag-over { border-color: #3af0b0; background: rgba(58,240,176,0.05); }
+  .drop-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.6; }
+  .drop-title {
+    font-size: 22px;
+    color: #e0eaf5;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .drop-subtitle { font-size: 12px; color: #3af0b0; letter-spacing: 2px; }
+
+  #error-msg {
+    position: absolute;
+    bottom: 60px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(220,60,60,0.15);
+    border: 1px solid rgba(220,60,60,0.4);
+    color: #f08080;
+    padding: 8px 18px;
+    border-radius: 4px;
+    font-size: 12px;
+    display: none;
+    z-index: 200;
+  }
+
+  #grid-toggle {
+    position: absolute;
+    bottom: 24px; left: 24px;
+    pointer-events: all;
+    background: rgba(10,14,20,0.75);
+    border: 1px solid rgba(58,240,176,0.3);
+    border-radius: 4px;
+    padding: 6px 12px;
+    color: #3af0b0;
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  #grid-toggle:hover { background: rgba(58,240,176,0.1); border-color: #3af0b0; }
+
+  #scan-line {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(58,240,176,0.3), transparent);
+    animation: scan 4s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes scan { from { top: 0; } to { top: 100%; } }
+</style>
+</head>
+<body>
+<div id="canvas-container">
+  <!-- Drop overlay -->
+  <div id="drop-overlay">
+    <div class="drop-icon">⬡</div>
+    <div class="drop-title">FBX Viewer</div>
+    <div class="drop-subtitle">Drop .fbx file here — or call loadModel(path)</div>
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loading-overlay" class="hidden">
+    <div class="spinner"></div>
+    <div class="loading-text">Loading model</div>
+    <div id="progress-bar-container"><div id="progress-bar"></div></div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="corner-tl"></div>
+    <div id="corner-tr"></div>
+    <div id="corner-bl"></div>
+    <div id="corner-br"></div>
+
+    <div id="info-panel">
+      <div class="label">Model</div>
+      <div class="value" id="info-name">—</div>
+      <br/>
+      <div class="label">Triangles</div>
+      <div class="value" id="info-tris">—</div>
+      <div class="label">Meshes</div>
+      <div class="value" id="info-meshes">—</div>
+      <div class="label">Bones</div>
+      <div class="value" id="info-bones">—</div>
+    </div>
+
+    <div id="controls-hint">
+      <span>LMB</span> Orbit &nbsp; <span>RMB</span> Pan<br/>
+      <span>Wheel</span> Zoom &nbsp; <span>F</span> Fit<br/>
+      <span>G</span> Grid &nbsp; <span>W</span> Wireframe
+    </div>
+
+    <div id="scan-line"></div>
+  </div>
+
+  <button id="grid-toggle" onclick="toggleGrid()">⊞ Grid</button>
+  <div id="error-msg"></div>
+</div>
+
+<!-- Three.js r128 -->
+<script src="libs/three.min.js"></script>
+<script src="libs/fflate.min.js"></script>
+<script src="libs/FBXLoader.js"></script>
+<script>
+// ─── OrbitControls (inline, r128 compatible) ───────────────────────────────
+(function(){
+  const _e=THREE,_v2=new _e.Vector2,_v2b=new _e.Vector2;
+  THREE.OrbitControls=function(cam,dom){
+    const self=this;
+    this.object=cam; this.domElement=dom;
+    this.enabled=true; this.target=new _e.Vector3;
+    this.minDistance=0; this.maxDistance=Infinity;
+    this.minPolarAngle=0; this.maxPolarAngle=Math.PI;
+    this.enableDamping=true; this.dampingFactor=0.08;
+    this.enableZoom=true; this.zoomSpeed=1.0;
+    this.enableRotate=true; this.rotateSpeed=0.6;
+    this.enablePan=true; this.panSpeed=0.8;
+    const STATE={NONE:-1,ROTATE:0,DOLLY:1,PAN:2};
+    let state=STATE.NONE;
+    const spherical=new _e.Spherical,sphericalDelta=new _e.Spherical;
+    let scale=1;
+    const panOffset=new _e.Vector3;
+    const rotateStart=new _e.Vector2,rotateEnd=new _e.Vector2,rotateDelta=new _e.Vector2;
+    const panStart=new _e.Vector2,panEnd=new _e.Vector2,panDelta=new _e.Vector2;
+    const dollyStart=new _e.Vector2,dollyEnd=new _e.Vector2,dollyDelta=new _e.Vector2;
+    function getZoomScale(){return Math.pow(0.95,self.zoomSpeed);}
+    function rotateLeft(a){sphericalDelta.theta-=a;}
+    function rotateUp(a){sphericalDelta.phi-=a;}
+    const panLeftV=new _e.Vector3;
+    function panLeft(d,m){panLeftV.setFromMatrixColumn(m,0);panLeftV.multiplyScalar(-d);panOffset.add(panLeftV);}
+    const panUpV=new _e.Vector3;
+    function panUp(d,m){panUpV.setFromMatrixColumn(m,1);panUpV.multiplyScalar(d);panOffset.add(panUpV);}
+    function pan(dX,dY){const el=dom;if(cam.isPerspectiveCamera){const pos=cam.position;let tDist=pos.clone().sub(self.target).length();tDist*=Math.tan((cam.fov/2)*Math.PI/180)*2;panLeft(dX*tDist/el.clientHeight*self.panSpeed,cam.matrix);panUp(dY*tDist/el.clientHeight*self.panSpeed,cam.matrix);}else if(cam.isOrthographicCamera){panLeft(dX*(cam.right-cam.left)/cam.zoom/el.clientWidth*self.panSpeed,cam.matrix);panUp(dY*(cam.top-cam.bottom)/cam.zoom/el.clientHeight*self.panSpeed,cam.matrix);}}
+    function dollyIn(s){scale/=s;}
+    function dollyOut(s){scale*=s;}
+    this.update=function(){
+      const offset=new _e.Vector3;
+      const quat=new _e.Quaternion().setFromUnitVectors(cam.up,new _e.Vector3(0,1,0));
+      const quatInv=quat.clone().invert();
+      const lastPos=new _e.Vector3;
+      return function(){
+        const pos=cam.position;
+        offset.copy(pos).sub(self.target);
+        offset.applyQuaternion(quat);
+        spherical.setFromVector3(offset);
+        spherical.theta+=sphericalDelta.theta*self.dampingFactor;
+        spherical.phi+=sphericalDelta.phi*self.dampingFactor;
+        spherical.phi=Math.max(self.minPolarAngle,Math.min(self.maxPolarAngle,spherical.phi));
+        spherical.makeSafe();
+        spherical.radius*=scale;
+        spherical.radius=Math.max(self.minDistance,Math.min(self.maxDistance,spherical.radius));
+        self.target.addScaledVector(panOffset,self.dampingFactor);
+        offset.setFromSpherical(spherical);
+        offset.applyQuaternion(quatInv);
+        pos.copy(self.target).add(offset);
+        cam.lookAt(self.target);
+        if(self.enableDamping){sphericalDelta.theta*=(1-self.dampingFactor);sphericalDelta.phi*=(1-self.dampingFactor);panOffset.multiplyScalar(1-self.dampingFactor);}else{sphericalDelta.set(0,0,0);panOffset.set(0,0,0);}
+        scale=1;
+      };
+    }();
+    function onMouseDown(e){
+      if(!self.enabled)return;
+      if(e.button===0){state=STATE.ROTATE;rotateStart.set(e.clientX,e.clientY);}
+      else if(e.button===1){state=STATE.DOLLY;dollyStart.set(e.clientX,e.clientY);}
+      else if(e.button===2){state=STATE.PAN;panStart.set(e.clientX,e.clientY);}
+      dom.addEventListener('mousemove',onMouseMove);
+      dom.addEventListener('mouseup',onMouseUp);
+    }
+    function onMouseMove(e){
+      if(!self.enabled)return;
+      if(state===STATE.ROTATE){rotateEnd.set(e.clientX,e.clientY);rotateDelta.subVectors(rotateEnd,rotateStart).multiplyScalar(self.rotateSpeed);rotateLeft(2*Math.PI*rotateDelta.x/dom.clientWidth);rotateUp(2*Math.PI*rotateDelta.y/dom.clientHeight);rotateStart.copy(rotateEnd);}
+      else if(state===STATE.DOLLY){dollyEnd.set(e.clientX,e.clientY);dollyDelta.subVectors(dollyEnd,dollyStart);if(dollyDelta.y>0)dollyIn(getZoomScale());else if(dollyDelta.y<0)dollyOut(getZoomScale());dollyStart.copy(dollyEnd);}
+      else if(state===STATE.PAN){panEnd.set(e.clientX,e.clientY);panDelta.subVectors(panEnd,panStart).multiplyScalar(self.panSpeed);pan(panDelta.x,panDelta.y);panStart.copy(panEnd);}
+      self.update();
+    }
+    function onMouseUp(){state=STATE.NONE;dom.removeEventListener('mousemove',onMouseMove);dom.removeEventListener('mouseup',onMouseUp);}
+    function onMouseWheel(e){if(!self.enabled||!self.enableZoom)return;e.preventDefault();if(e.deltaY<0)dollyOut(getZoomScale());else if(e.deltaY>0)dollyIn(getZoomScale());self.update();}
+    dom.addEventListener('mousedown',onMouseDown);
+    dom.addEventListener('wheel',onMouseWheel,{passive:false});
+    dom.addEventListener('contextmenu',e=>e.preventDefault());
+  };
+})();
+</script>
+
+<script>
+// ─── Main App ───────────────────────────────────────────────────────────────
+let scene, camera, renderer, controls;
+let currentModel = null;
+let gridHelper = null;
+let gridVisible = true;
+let wireframeMode = false;
+let mixer = null;
+let clock = new THREE.Clock();
+let animFrameId = null;
+
+function init() {
+  // Scene
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0d0f14);
+  scene.fog = new THREE.FogExp2(0x0d0f14, 0.008);
+
+  // Camera
+  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.01, 5000);
+  camera.position.set(5, 3, 8);
+
+  // Renderer
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+  // Controls
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 0.1;
+  controls.maxDistance = 2000;
+
+  // Lights
+  const ambientLight = new THREE.AmbientLight(0x404858, 0.8);
+  scene.add(ambientLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+  dirLight.position.set(10, 20, 10);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(2048, 2048);
+  dirLight.shadow.camera.far = 500;
+  scene.add(dirLight);
+
+  const fillLight = new THREE.DirectionalLight(0x8080ff, 0.3);
+  fillLight.position.set(-10, 5, -10);
+  scene.add(fillLight);
+
+  const rimLight = new THREE.DirectionalLight(0x3af0b0, 0.25);
+  rimLight.position.set(0, -5, -10);
+  scene.add(rimLight);
+
+  // Grid
+  gridHelper = new THREE.GridHelper(40, 40, 0x1a3a2a, 0x0f2018);
+  scene.add(gridHelper);
+
+  // Axes (subtle)
+  const axesHelper = new THREE.AxesHelper(1);
+  axesHelper.material.opacity = 0.4;
+  axesHelper.material.transparent = true;
+  scene.add(axesHelper);
+
+  // Resize
+  window.addEventListener('resize', onResize);
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'f' || e.key === 'F') fitCamera();
+    if (e.key === 'g' || e.key === 'G') toggleGrid();
+    if (e.key === 'w' || e.key === 'W') toggleWireframe();
+  });
+
+  // Drag and drop
+  const container = document.getElementById('canvas-container');
+  container.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    document.getElementById('drop-overlay').classList.add('drag-over');
+    document.getElementById('drop-overlay').classList.remove('hidden');
+  });
+  container.addEventListener('dragleave', () => {
+    document.getElementById('drop-overlay').classList.remove('drag-over');
+    if (currentModel) document.getElementById('drop-overlay').classList.add('hidden');
+  });
+  container.addEventListener('drop', (e) => {
+    e.preventDefault();
+    document.getElementById('drop-overlay').classList.remove('drag-over');
+    document.getElementById('drop-overlay').classList.add('hidden');
+    const file = e.dataTransfer.files[0];
+    if (file) loadFromFile(file);
+  });
+
+  animate();
+}
+
+function animate() {
+  animFrameId = requestAnimationFrame(animate);
+  const delta = clock.getDelta();
+  if (mixer) mixer.update(delta);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+// ─── Load FBX ───────────────────────────────────────────────────────────────
+function loadModel(pathOrUrl) {
+  waitForFBXLoader().then(() => {
+    showLoading(true);
+    const loader = new THREE.FBXLoader();
+    loader.load(
+      pathOrUrl,
+      (fbx) => onModelLoaded(fbx, pathOrUrl),
+      (xhr) => {
+        if (xhr.lengthComputable) {
+          const pct = (xhr.loaded / xhr.total * 100).toFixed(0);
+          document.getElementById('progress-bar').style.width = pct + '%';
+        }
+      },
+      (err) => {
+        console.error(err);
+        showLoading(false);
+        showError('Failed to load FBX: ' + (err.message || err));
+      }
+    );
+  });
+}
+
+function loadModelFromBase64(base64, fileName) {
+  waitForFBXLoader().then(() => {
+      showLoading(true);
+
+      const binary = atob(base64);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+
+      for (let i = 0; i < len; i++) {
+          bytes[i] = binary.charCodeAt(i);
+      }
+
+      const loader = new THREE.FBXLoader();
+
+      try {
+          const fbx = loader.parse(bytes.buffer, '');
+          onModelLoaded(fbx, fileName);
+      }
+      catch (err) {
+          console.error(err);
+          showLoading(false);
+          showError('Failed to load FBX: ' + err);
+      }
+  });
+}
+
+function loadFromFile(file) {
+  if (!file.name.toLowerCase().endsWith('.fbx')) {
+    showError('Please drop a .fbx file');
+    return;
+  }
+  waitForFBXLoader().then(() => {
+    const url = URL.createObjectURL(file);
+    showLoading(true);
+    const loader = new THREE.FBXLoader();
+    loader.load(
+      url,
+      (fbx) => { onModelLoaded(fbx, file.name); URL.revokeObjectURL(url); },
+      (xhr) => {
+        if (xhr.lengthComputable) {
+          const pct = (xhr.loaded / xhr.total * 100).toFixed(0);
+          document.getElementById('progress-bar').style.width = pct + '%';
+        }
+      },
+      (err) => { showLoading(false); showError('Failed to load: ' + err.message); URL.revokeObjectURL(url); }
+    );
+  });
+}
+
+function onModelLoaded(fbx, nameSrc) {
+  // Remove old model
+  if (currentModel) { scene.remove(currentModel); currentModel = null; }
+  if (mixer) { mixer.stopAllAction(); mixer = null; }
+
+  // Scale to fit
+  const box = new THREE.Box3().setFromObject(fbx);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const targetSize = 5;
+  const scaleFactor = maxDim > 0 ? targetSize / maxDim : 1;
+  fbx.scale.setScalar(scaleFactor);
+
+  // Center at origin (on grid)
+  box.setFromObject(fbx);
+  const center = box.getCenter(new THREE.Vector3());
+  fbx.position.sub(center);
+  const newBox = new THREE.Box3().setFromObject(fbx);
+  fbx.position.y -= newBox.min.y;
+
+  // Shadows
+  fbx.traverse(child => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(m => {
+          m.side = THREE.DoubleSide;
+          if (wireframeMode) m.wireframe = true;
+        });
+      }
+    }
+  });
+
+  scene.add(fbx);
+  currentModel = fbx;
+
+  // Animations
+  if (fbx.animations && fbx.animations.length > 0) {
+    mixer = new THREE.AnimationMixer(fbx);
+    const action = mixer.clipAction(fbx.animations[0]);
+    action.play();
+  }
+
+  // Update HUD info
+  const name = typeof nameSrc === 'string' ? nameSrc.split(/[\\/]/).pop() : 'model.fbx';
+  document.getElementById('info-name').textContent = name;
+
+  let tris = 0, meshCount = 0, boneCount = 0;
+  fbx.traverse(child => {
+    if (child.isMesh) {
+      meshCount++;
+      if (child.geometry && child.geometry.index) tris += child.geometry.index.count / 3;
+      else if (child.geometry) tris += child.geometry.attributes.position.count / 3;
+    }
+    if (child.isBone) boneCount++;
+  });
+  document.getElementById('info-tris').textContent = Math.round(tris).toLocaleString();
+  document.getElementById('info-meshes').textContent = meshCount;
+  document.getElementById('info-bones').textContent = boneCount;
+
+  showLoading(false);
+  fitCamera();
+
+  // Hide drop overlay
+  document.getElementById('drop-overlay').classList.add('hidden');
+
+  // Notify Avalonia (C#) that model loaded
+  // if (window.chrome && window.chrome.webview) {
+  //   window.chrome.webview.postMessage(JSON.stringify({ type: 'modelLoaded', name, tris: Math.round(tris), meshes: meshCount, bones: boneCount }));
+  // }
+
+  notifyHost({ type: 'modelLoaded', name, tris: Math.round(tris), meshes: meshCount, bones: boneCount })
+}
+
+function notifyHost(data)
+{
+    if (typeof invokeCSharpAction === 'function')
+    {
+        invokeCSharpAction(JSON.stringify(data));
+    }
+}
+
+// ─── Camera fit ─────────────────────────────────────────────────────────────
+function fitCamera() {
+  if (!currentModel) return;
+  const box = new THREE.Box3().setFromObject(currentModel);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const fov = camera.fov * (Math.PI / 180);
+  const dist = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 2;
+  controls.target.copy(center);
+  camera.position.set(center.x + dist * 0.6, center.y + dist * 0.5, center.z + dist);
+  camera.lookAt(center);
+  controls.update();
+}
+
+// ─── Toggles ─────────────────────────────────────────────────────────────────
+function toggleGrid() {
+  gridVisible = !gridVisible;
+  gridHelper.visible = gridVisible;
+}
+
+function toggleWireframe() {
+  wireframeMode = !wireframeMode;
+  if (!currentModel) return;
+  currentModel.traverse(child => {
+    if (child.isMesh && child.material) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach(m => m.wireframe = wireframeMode);
+    }
+  });
+}
+
+// ─── UI helpers ─────────────────────────────────────────────────────────────
+function showLoading(show) {
+  const el = document.getElementById('loading-overlay');
+  if (show) { el.classList.remove('hidden'); document.getElementById('progress-bar').style.width = '0%'; }
+  else { el.classList.add('hidden'); }
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-msg');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 5000);
+}
+
+function waitForFBXLoader() {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (typeof THREE.FBXLoader !== 'undefined') resolve();
+      else setTimeout(check, 100);
+    };
+    check();
+  });
+}
+
+// Init on load
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
